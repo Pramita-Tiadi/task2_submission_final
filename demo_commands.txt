@@ -1,0 +1,5 @@
+LIST /ProjectX
+SUMMARY /ProjectX
+MOVE /ProjectX/report.pdf /Archive
+DELETE /ProjectX/old_report.pdf
+HELP

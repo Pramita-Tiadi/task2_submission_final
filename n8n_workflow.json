@@ -1,0 +1,623 @@
+{
+  "name": "WhatsApp-Driven Google Drive Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "webhook-whatsapp-drive",
+        "httpMethod": "POST",
+        "responseMode": "lastNode"
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = $json[\"Body\"] || $json[\"body\"] || \"\";\nconst from = $json[\"From\"] || $json[\"from\"] || \"unknown\";\nreturn [{ json: { raw: body.trim(), from } }];"
+      },
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "LIST"
+            },
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "SUMMARY"
+            },
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "MOVE"
+            },
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "DELETE"
+            },
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "CONFIRM DELETE"
+            },
+            {
+              "value1": "={{$json[\"raw\"]}}",
+              "operation": "startsWith",
+              "value2": "HELP"
+            }
+          ]
+        }
+      },
+      "name": "Command Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const parts = $json.raw.split(/\\s+/);\nconst folder = (parts[1] || '').replace(/^\\//, '');\nreturn [{ json: { folder } }];"
+      },
+      "name": "Parse LIST",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        900,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "drive": "myDrive",
+        "filterBy": "folder",
+        "folderId": "={{$json[\"folder\"]}}"
+      },
+      "name": "GDrive - List",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const names = $items().map(i=>i.json.name).filter(Boolean);\nif(names.length===0) return [{json:{message:'No files found in folder.'}}];\nreturn [{json:{message:names.join('\\n')}}];"
+      },
+      "name": "Format LIST",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "={{$json[\"message\"]}}"
+        },
+        "responseCode": 200
+      },
+      "name": "Reply LIST",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const parts = $json.raw.split(/\\s+/);\nconst folder = (parts[1] || '').replace(/^\\//, '');\nreturn [{ json: { folder } }];"
+      },
+      "name": "Parse SUMMARY",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "drive": "myDrive",
+        "filterBy": "folder",
+        "folderId": "={{$json[\"folder\"]}}"
+      },
+      "name": "GDrive - List for SUMMARY",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "binaryPropertyName": "data"
+      },
+      "name": "GDrive - Download",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const items = $items();\nconst outputs = items.map(i=>{ return { json: { text: i.binary && i.binary.data ? '<file-binary-placeholder>' : '' } } });\nreturn outputs;"
+      },
+      "name": "Extract Text (placeholder)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        1650,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "temperature": 0.2,
+        "top_p": 1,
+        "max_tokens": 300,
+        "prompt": "Summarize the following document into 5 bullet points:\\n\\n{{ $json[\\\"text\\\"] }}",
+        "additionalFields": {}
+      },
+      "name": "OpenAI - Summarize",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const bullets = $items().map(i=>i.json.choices ? i.json.choices[0].message.content : (i.json.text_summary || ''));\nreturn [{json:{message: bullets.join('\\n---\\n') || 'No summary available.'}}];"
+      },
+      "name": "Format SUMMARY",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2150,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "={{$json[\"message\"]}}"
+        },
+        "responseCode": 200
+      },
+      "name": "Reply SUMMARY",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const parts = $json.raw.split(/\\s+/);\nconst src = parts[1] || '';\nconst dest = parts[2] || '';\nreturn [{json:{src:src.replace(/^\\//,''), dest: dest.replace(/^\\//,'')}}];"
+      },
+      "name": "Parse MOVE",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        900,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": "={{$json[\"src\"]}}",
+        "destinationId": "={{$json[\"dest\"]}}"
+      },
+      "name": "GDrive - Move",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "File moved successfully (or check logs)."
+        },
+        "responseCode": 200
+      },
+      "name": "Reply MOVE",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const parts = $json.raw.split(/\\s+/);\nconst target = parts[1] || '';\nreturn [{json:{target: target.replace(/^\\//,'')}}];"
+      },
+      "name": "Parse DELETE",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        900,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "Are you sure you want to delete {{$json[\"target\"]}}? Reply with: CONFIRM DELETE /{{$json[\"target\"]}}"
+        },
+        "responseCode": 200
+      },
+      "name": "Reply DELETE Confirm",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        660
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const parts = $json.raw.split(/\\s+/);\nconst target = parts.slice(2).join(' ') || '';\nreturn [{json:{target: target.replace(/^\\//,'')}}];"
+      },
+      "name": "Parse CONFIRM DELETE",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        900,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "fileId": "={{$json[\"target\"]}}"
+      },
+      "name": "GDrive - Delete",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 1,
+      "position": [
+        1150,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "\u2705 File deleted successfully."
+        },
+        "responseCode": 200
+      },
+      "name": "Reply DELETE Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        840
+      ]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": {
+          "data": "Available commands:\\nLIST /FolderName\\nSUMMARY /FolderName\\nMOVE /src/path /dest/path\\nDELETE /path/to/file (requires CONFIRM DELETE)\\nHELP"
+        },
+        "responseCode": 200
+      },
+      "name": "Reply HELP",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        1000
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "n8n-WhatsApp-Drive-Audit",
+        "range": "Sheet1!A1",
+        "valueInputMode": "RAW",
+        "options": {}
+      },
+      "name": "Append Audit Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 1,
+      "position": [
+        1700,
+        1000
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Command Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Command Switch": {
+      "main": [
+        [
+          {
+            "node": "Parse LIST",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse SUMMARY",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse MOVE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse DELETE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse CONFIRM DELETE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply HELP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse LIST": {
+      "main": [
+        [
+          {
+            "node": "GDrive - List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDrive - List": {
+      "main": [
+        [
+          {
+            "node": "Format LIST",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format LIST": {
+      "main": [
+        [
+          {
+            "node": "Reply LIST",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse SUMMARY": {
+      "main": [
+        [
+          {
+            "node": "GDrive - List for SUMMARY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDrive - List for SUMMARY": {
+      "main": [
+        [
+          {
+            "node": "GDrive - Download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDrive - Download": {
+      "main": [
+        [
+          {
+            "node": "Extract Text (placeholder)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text (placeholder)": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Summarize": {
+      "main": [
+        [
+          {
+            "node": "Format SUMMARY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format SUMMARY": {
+      "main": [
+        [
+          {
+            "node": "Reply SUMMARY",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse MOVE": {
+      "main": [
+        [
+          {
+            "node": "GDrive - Move",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDrive - Move": {
+      "main": [
+        [
+          {
+            "node": "Reply MOVE",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse DELETE": {
+      "main": [
+        [
+          {
+            "node": "Reply DELETE Confirm",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse CONFIRM DELETE": {
+      "main": [
+        [
+          {
+            "node": "GDrive - Delete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GDrive - Delete": {
+      "main": [
+        [
+          {
+            "node": "Reply DELETE Success",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Audit Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "id": "n8n_whatsapp_drive_assistant_v1"
+}
